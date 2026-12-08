@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
-import { supabase } from '../supabaseClient';
+import { useCachedData } from '../utils/useCachedData';
+import { fetchArchiveProjects, fetchProjectWithArtworks } from '../utils/queries';
 import Navbar from './Navbar';
 import CopyrightBar from './CopyrightBar';
 import '../styles/ProjectThumbnail.css';
@@ -12,79 +13,34 @@ export default function ProjectThumbnailPage() {
     
     const isArchive = location.pathname === '/archive/thumbnail';
 
-    const [items, setItems] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [notFound, setNotFound] = useState(false);
+    const archive = useCachedData(isArchive ? 'archive' : null, fetchArchiveProjects);
+    const single = useCachedData(isArchive ? null : `project:${slug}`, () => fetchProjectWithArtworks(slug));
 
-    useEffect(() => {
-        const fetchData = async () => {
-            setLoading(true);
-            setNotFound(false);
+    const loading = isArchive ? archive.loading : single.loading;
+    const notFound = !isArchive && !single.loading && !single.error && !single.data;
 
-            try {
-                if (isArchive) {
-                    // --- MODE A: ARCHIVE ---
-                    // OPTIMIZATION: Select specific columns only. 
-                    // Instead of '*', we only ask for what we need.
-                    const { data: projects, error } = await supabase
-                        .from('projects')
-                        .select(`id, name, path, artworks (image_url, display_order)`)
-                        .eq('is_active', false)
-                        .order('display_order', { ascending: true });
-
-                    if (error) throw error;
-
-                    const filteredProjects = projects.filter(p => {
-                        const name = p.name ? p.name.toLowerCase() : '';
-                        return !name.includes('event') && !name.includes('graduation');
-                    });
-
-                    setItems(filteredProjects.map(p => ({
-                        id: p.id,
-                        linkUrl: `/${p.path}/thumbnail`,
-                        imageUrl: p.artworks?.sort((a,b)=>a.display_order-b.display_order)[0]?.image_url,
-                        title: p.name
-                    })));
-
-                } else {
-                    // --- MODE B: SINGLE PROJECT ---
-                    
-                    const { data: projectData, error: projError } = await supabase
-                        .from('projects')
-                        .select('id, name') // Fetch only ID and Name
-                        .eq('path', slug)
-                        .single();
-
-                    if (projError || !projectData) {
-                        setNotFound(true);
-                        setLoading(false);
-                        return;
-                    }
-
-                    const { data: artworks, error: artError } = await supabase
-                        .from('artworks')
-                        .select('id, display_order, image_url, title') // Fetch only needed columns
-                        .eq('project_id', projectData.id)
-                        .order('display_order', { ascending: true });
-
-                    if (artError) throw artError;
-
-                    setItems(artworks.map(art => ({
-                        id: art.id,
-                        linkUrl: `/${slug}/detail/${art.display_order}`,
-                        imageUrl: art.image_url,
-                        title: art.title || projectData.name
-                    })));
-                }
-            } catch (err) {
-                console.error("Error fetching data:", err);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchData();
-    }, [slug, isArchive]);
+    let items = [];
+    if (isArchive && archive.data) {
+        items = archive.data
+            .filter(p => {
+                const name = p.name ? p.name.toLowerCase() : '';
+                // event / graduation photos have their own menu entries
+                return !name.includes('event') && !name.includes('graduation');
+            })
+            .map(p => ({
+                id: p.id,
+                linkUrl: `/${p.path}/thumbnail`,
+                imageUrl: [...(p.artworks || [])].sort((a, b) => a.display_order - b.display_order)[0]?.image_url,
+                title: p.name
+            }));
+    } else if (single.data) {
+        items = (single.data.artworks || []).map(art => ({
+            id: art.id,
+            linkUrl: `/${slug}/detail/${art.display_order}`,
+            imageUrl: art.image_url,
+            title: art.title || single.data.name
+        }));
+    }
 
     if (notFound) {
         return (

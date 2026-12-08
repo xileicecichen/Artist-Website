@@ -2,16 +2,41 @@ name: Supabase Keep Alive
 
 on:
   schedule:
-    # This runs at 00:00 every Monday and Thursday
+    # 每周一和周四 00:00 (UTC) 自动运行
+    # Runs at 00:00 UTC every Monday and Thursday
     - cron: '0 0 * * 1,4'
-  workflow_dispatch: # Allows you to run it manually to test
+  workflow_dispatch: # 可以在 Actions 页面手动点 "Run workflow" 测试
+
+permissions:
+  contents: read
+  actions: write # 允许这个任务“续命”自己，防止 GitHub 60 天后自动停用它
 
 jobs:
   ping_supabase:
     runs-on: ubuntu-latest
     steps:
-      - name: Send a Ping Request
+      - name: Query Supabase (keeps the database active)
+        env:
+          # 优先用 SUPABASE_*，没有就用网站部署已经在用的 VITE_SUPABASE_*
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
-          curl -X GET "${{ secrets.SUPABASE_URL }}/rest/v1/artworks?select=*" \
-          -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-          -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}"
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Supabase secrets are missing"
+            exit 1
+          fi
+          # --fail 让请求失败时任务显示红色并发邮件提醒，而不是假装成功
+          curl --fail --silent --show-error --retry 3 --retry-delay 10 \
+            "$SUPABASE_URL/rest/v1/artworks?select=*&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -o /dev/null -w "Supabase responded with HTTP %{http_code}\n"
+
+      - name: Keep this scheduled workflow from being auto-disabled
+        # GitHub 会在仓库 60 天没有新提交时自动停用定时任务。
+        # 每次运行时重新 "enable" 一下自己，就会重置这个 60 天计时。
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keep_alive.yml/enable"
+          echo "Workflow re-enabled; inactivity timer reset."

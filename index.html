@@ -63,7 +63,12 @@
       style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
       font-src 'self' data: https://fonts.gstatic.com;
     ">
-    <link href="https://fonts.googleapis.com/css?family=Syncopate:400,700&display=swap" rel="stylesheet" />
+    <!-- Connect early to the servers we always need, so images and fonts start sooner -->
+    <link rel="preconnect" href="https://lnkvyjjepzwjzivzcmcg.supabase.co" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- All fonts in ONE request (they used to load one after another from the CSS files) -->
+    <link href="https://fonts.googleapis.com/css2?family=Syncopate:wght@400;700&family=Murecho:wght@300;400;500&family=Noto+Sans+SC:wght@300&family=Annie+Use+Your+Telescope&display=swap" rel="stylesheet" />
   </head>
   <body>
     <div id="root">

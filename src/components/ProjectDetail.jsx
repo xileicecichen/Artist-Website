@@ -3,17 +3,21 @@ import { useParams, useNavigate } from 'react-router-dom';
 import Navbar from './Navbar';
 import CopyrightBar from './CopyrightBar';
 import '../styles/ProjectDetail.css';
-import { supabase } from '../supabaseClient';
+import { useCachedData } from '../utils/useCachedData';
+import { fetchProjectWithArtworks } from '../utils/queries';
 import ArtImage from './ArtImage';
 import { variantUrl } from '../utils/imageVariants.js';
+
+const NO_ARTWORKS = [];
 
 const ProjectDetail = () => {
   const { slug, id } = useParams(); 
   const navigate = useNavigate();
   
-  const [project, setProject] = useState(null);
-  const [artworks, setArtworks] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Same request as the thumbnail page, so coming from there it is instant
+  const { data: projectData, loading } = useCachedData(slug ? `project:${slug}` : null, () => fetchProjectWithArtworks(slug));
+  const project = projectData || null;
+  const artworks = projectData?.artworks || NO_ARTWORKS;
   const [activeIndex, setActiveIndex] = useState(0);
 
   const mobileScrollRef = useRef(null); 
@@ -23,54 +27,21 @@ const ProjectDetail = () => {
   // --- LOOP LOGIC REFS ---
   const touchStartX = useRef(null);
 
-  // --- 1. FETCH DATA ---
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const { data: projData, error: projError } = await supabase
-          .from('projects')
-          .select('id, name, path')
-          .eq('path', slug)
-          .single();
-
-        if (projError || !projData) throw new Error("Project not found");
-        setProject(projData);
-
-        const { data: artData, error: artError } = await supabase
-          .from('artworks')
-          .select('*')
-          .eq('project_id', projData.id)
-          .order('display_order', { ascending: true });
-
-        if (artError) throw artError;
-        setArtworks(artData);
-
-        if (id) {
-            const foundIndex = artData.findIndex(a => a.display_order.toString() === id);
-            if (foundIndex !== -1) {
-                setActiveIndex(foundIndex);
-                // Instant Jump on Load
-                if (mobileScrollRef.current) {
-                     setTimeout(() => {
-                        mobileScrollRef.current.scrollTo({
-                            left: foundIndex * mobileScrollRef.current.clientWidth,
-                            behavior: 'auto' 
-                        });
-                     }, 0);
-                }
-            }
-        }
-
-      } catch (err) {
-        console.error("Error loading detail:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    if (slug) fetchData();
-  }, [slug]);
+  // --- 1. OPEN THE IMAGE FROM THE URL (once per project, when data is ready) ---
+  const jumpedFor = useRef(null);
+  useLayoutEffect(() => {
+    if (!artworks.length || jumpedFor.current === slug) return;
+    jumpedFor.current = slug;
+    const foundIndex = id ? artworks.findIndex(a => a.display_order.toString() === id) : -1;
+    if (foundIndex === -1) return;
+    setActiveIndex(foundIndex);
+    if (mobileScrollRef.current) {
+      mobileScrollRef.current.scrollTo({
+        left: foundIndex * mobileScrollRef.current.clientWidth,
+        behavior: 'auto'
+      });
+    }
+  }, [artworks, slug, id]);
 
   // --- 2. SYNC SCROLL & LOOP DETECTION ---
   const handleMobileScroll = () => {
@@ -202,9 +173,11 @@ const ProjectDetail = () => {
                     <button className="nav-arrow left-arrow" onClick={handlePrev}>&lt;</button>
                 )}
                 <ArtImage
+                    key={currentImage.id}
                     ref={imageRef}
                     src={currentImage.image_url}
                     variant="large"
+                    progressive
                     alt={currentImage.title}
                     className="project-image"
                 />

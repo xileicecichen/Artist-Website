@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { getAssetPath } from '../utils/paths.js';
-import { supabase } from '../supabaseClient'; // Make sure this path is correct
+import { useCachedData } from '../utils/useCachedData';
+import { fetchMenuProjects } from '../utils/queries';
 import '../styles/Navbar.css';
 
 const Navbar = () => {
@@ -9,27 +10,8 @@ const Navbar = () => {
     const navigate = useNavigate();
     const isHome = location.pathname === "/";
 
-    // State to hold the dynamic projects from Supabase
-    const [dbProjects, setDbProjects] = useState([]);
-
-    // Fetch projects on component mount
-    useEffect(() => {
-        const fetchProjects = async () => {
-            const { data, error } = await supabase
-                .from('projects')
-                .select('id, name, path')
-                .eq('is_active', true) // Only show active projects in the menu
-                .order('display_order', { ascending: true });
-
-            if (error) {
-                console.error("Error fetching navbar projects:", error);
-            } else {
-                setDbProjects(data);
-            }
-        };
-
-        fetchProjects();
-    }, []);
+    // Projects in the menu (remembered in the browser, refreshed in the background)
+    const { data: dbProjects = [] } = useCachedData('menu', fetchMenuProjects);
 
     const handleInstagramClick = () => {
         window.open('https://www.instagram.com/xilei_ceci_chen?igsh=MThuc2R0bHp1NjBoeA%3D%3D&utm_source=qr', '_blank', 'noopener,noreferrer');

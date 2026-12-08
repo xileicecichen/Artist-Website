@@ -1,0 +1,36 @@
+name: Resize Artwork Images
+
+# Makes fast "thumb" and "large" copies of every artwork image in Supabase.
+# Originals are never touched. Already-converted images are skipped.
+#
+# Runs every night (so images you add in Supabase get converted automatically),
+# and you can also run it by hand: GitHub → Actions → "Resize Artwork Images"
+# → "Run workflow".
+
+on:
+  schedule:
+    - cron: '0 8 * * *' # every day 08:00 UTC
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Regenerate ALL images (use after replacing a file with the same name)'
+        type: boolean
+        default: false
+
+jobs:
+  resize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm ci
+
+      - name: Resize images
+        run: node scripts/resize-images.mjs ${{ inputs.force && '--force' || '' }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

@@ -3,18 +3,8 @@ import { useParams, Link, useLocation } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import Navbar from './Navbar';
 import CopyrightBar from './CopyrightBar';
-import '../styles/ProjectThumbnail.css'; 
-
-// HELPER: Requests a smaller version of the image from Supabase
-// This speeds up loading dramatically by not downloading full-resolution files
-const getOptimizedUrl = (url) => {
-    if (!url) return null;
-    // If it's a Supabase Storage URL, append width parameter
-    if (url.includes('supabase.co')) {
-        return `${url}?width=400&resize=contain`; 
-    }
-    return url;
-};
+import '../styles/ProjectThumbnail.css';
+import ArtImage from './ArtImage';
 
 export default function ProjectThumbnailPage() {
     const { slug } = useParams();
@@ -52,10 +42,7 @@ export default function ProjectThumbnailPage() {
                     setItems(filteredProjects.map(p => ({
                         id: p.id,
                         linkUrl: `/${p.path}/thumbnail`,
-                        // Use helper to get smaller image
-                        imageUrl: getOptimizedUrl(
-                            p.artworks?.sort((a,b)=>a.display_order-b.display_order)[0]?.image_url
-                        ),
+                        imageUrl: p.artworks?.sort((a,b)=>a.display_order-b.display_order)[0]?.image_url,
                         title: p.name
                     })));
 
@@ -85,7 +72,7 @@ export default function ProjectThumbnailPage() {
                     setItems(artworks.map(art => ({
                         id: art.id,
                         linkUrl: `/${slug}/detail/${art.display_order}`,
-                        imageUrl: getOptimizedUrl(art.image_url),
+                        imageUrl: art.image_url,
                         title: art.title || projectData.name
                     })));
                 }
@@ -138,12 +125,12 @@ export default function ProjectThumbnailPage() {
                             className="thumbnail-item"
                         >
                             <div className="thumbnail-container">
-                                <img
+                                <ArtImage
                                     src={item.imageUrl}
+                                    variant="thumb"
                                     alt={item.title}
                                     className="thumbnail-image"
-                                    loading="lazy"    // <--- 1. Lazy Load (Crucial!)
-                                    decoding="async"  // <--- 2. Decode off main thread
+                                    loading="lazy"
                                 />
                             </div>
                         </Link>

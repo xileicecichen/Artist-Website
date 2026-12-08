@@ -4,6 +4,8 @@ import Navbar from './Navbar';
 import CopyrightBar from './CopyrightBar';
 import '../styles/ProjectDetail.css';
 import { supabase } from '../supabaseClient';
+import ArtImage from './ArtImage';
+import { variantUrl } from '../utils/imageVariants.js';
 
 const ProjectDetail = () => {
   const { slug, id } = useParams(); 
@@ -135,6 +137,15 @@ const ProjectDetail = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, [activeIndex, artworks]); 
 
+  // --- 5. PRELOAD NEXT / PREVIOUS IMAGE (desktop arrows feel instant) ---
+  useEffect(() => {
+    if (artworks.length < 2 || window.matchMedia('(max-width: 768px)').matches) return;
+    const n = artworks.length;
+    [artworks[(activeIndex + 1) % n], artworks[(activeIndex - 1 + n) % n]].forEach((art) => {
+      if (art?.image_url) new Image().src = variantUrl(art.image_url, 'large');
+    });
+  }, [activeIndex, artworks]);
+
   // --- RENDER ---
   if (loading) return <div className="projectpage"><Navbar /></div>;
   if (!project || artworks.length === 0) return null;
@@ -173,11 +184,13 @@ const ProjectDetail = () => {
             >
                 {artworks.map((art) => (
                     <div key={art.id} className="mobile-image-wrapper">
-                        <img 
-                            src={art.image_url} 
-                            alt={art.title} 
+                        <ArtImage
+                            src={art.image_url}
+                            variant="large"
+                            alt={art.title}
                             className="mobile-project-image"
                             draggable="false"
+                            loading="lazy"
                         />
                     </div>
                 ))}
@@ -188,11 +201,12 @@ const ProjectDetail = () => {
                 {artworks.length > 1 && (
                     <button className="nav-arrow left-arrow" onClick={handlePrev}>&lt;</button>
                 )}
-                <img
+                <ArtImage
                     ref={imageRef}
                     src={currentImage.image_url}
+                    variant="large"
                     alt={currentImage.title}
-                    className="project-image" 
+                    className="project-image"
                 />
                 {artworks.length > 1 && (
                     <button className="nav-arrow right-arrow" onClick={handleNext}>&gt;</button>

@@ -179,7 +179,7 @@ function ProjectEditor({ project, onChanged, onDeleted }) {
       {notice.view}
       <section className="admin-card">
         <h3>作品集信息</h3>
-        <div className="row">
+        <div className="row project-info">
           <label>名字 <input value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label>网址名 <input value={path} onChange={(e) => setPath(e.target.value)} /></label>
           <button className="primary" disabled={busy} onClick={saveProject}>保存</button>

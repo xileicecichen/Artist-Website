@@ -136,3 +136,8 @@
   .admin-header { flex-wrap: wrap; }
   .artwork-row, .cv-item { flex-wrap: wrap; }
 }
+
+.project-info label { flex: 1 1 260px; }
+.project-info label:first-child { flex-basis: 100%; }
+.project-info label input { flex: 1; min-width: 0; }
+.admin button.project-name { white-space: normal; }

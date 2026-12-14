@@ -71,14 +71,18 @@ export default function CVPage() {
                     {/* CONTENT */}
                     <div className='cvpage-text'>
                         {cat.cv_items.map((item) => (
-                            <div key={item.id} style={{ marginBottom: '6px' }}>
+                            <div key={item.id} className="cv-item-row">
                                 {cat.title === 'BIO' ? (
                                     <span>{item.content}</span>
                                 ) : (
-                                    <span>
-                                        {item.year_range && <span style={{marginRight:'15px'}}>{item.year_range}</span>}
-                                        <span dangerouslySetInnerHTML={{ __html: item.content }} />
-                                    </span>
+                                    <>
+                                        {/* Year column has a fixed width, so the text after it
+                                            lines up whether it is "2024" or "2024 - 2026" */}
+                                        {cat.cv_items.some((i) => i.year_range) && (
+                                            <span className="cv-item-year">{item.year_range}</span>
+                                        )}
+                                        <span className="cv-item-content" dangerouslySetInnerHTML={{ __html: item.content }} />
+                                    </>
                                 )}
                             </div>
                         ))}

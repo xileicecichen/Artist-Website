@@ -38,3 +38,15 @@ export async function fetchMenuProjects() {
   if (error) throw error;
   return data;
 }
+
+// Contact page text (table site_contact, one row). Returns null if the table
+// does not exist yet, so the page can use its built-in text.
+export async function fetchContact() {
+  const { data, error } = await supabase
+    .from('site_contact')
+    .select('intro, email, instagram')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) return null;
+  return data;
+}

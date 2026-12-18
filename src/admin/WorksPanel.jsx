@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import ArtImage from '../components/ArtImage.jsx';
 import {
   listProjects, createProject, updateRow, deleteRow,
@@ -18,6 +18,14 @@ export default function WorksPanel() {
   const notice = useNotice();
   const [selectedId, setSelectedId] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState(0);
+
+  const select = (id) => {
+    if (id === selectedId) return;
+    if (unsaved && !window.confirm('当前作品集还有没保存的修改，确定离开吗？（修改会丢失）')) return;
+    setUnsaved(0);
+    setSelectedId(id);
+  };
 
   const all = projects.data || [];
   const home = all.filter((p) => p.is_active);
@@ -70,7 +78,7 @@ export default function WorksPanel() {
         {list.map((p, i) => (
           <li key={p.id} className={p.id === selectedId ? 'selected' : ''}>
             <UpDown index={i} length={list.length} disabled={busy} onMove={(idx, d) => reorder(group, idx, d)} />
-            <button className="linklike project-name" onClick={() => setSelectedId(p.id)}>
+            <button className="linklike project-name" onClick={() => select(p.id)}>
               {p.name}
               <span className="count">{p.artworks?.length || 0} 张</span>
               {SEPARATE_MENU.includes(p.path) && <span className="count">（单独菜单）</span>}
@@ -97,7 +105,7 @@ export default function WorksPanel() {
       </div>
       <div className="works-right">
         {selected ? (
-          <ProjectEditor key={selected.id} project={selected} onChanged={projects.reload} onDeleted={() => { setSelectedId(null); projects.reload(); }} />
+          <ProjectEditor key={selected.id} project={selected} onUnsavedChange={setUnsaved} onChanged={projects.reload} onDeleted={() => { setSelectedId(null); projects.reload(); }} />
         ) : (
           <p className="hint">← 点左边的作品集名字来编辑里面的作品</p>
         )}
@@ -106,15 +114,62 @@ export default function WorksPanel() {
   );
 }
 
-function ProjectEditor({ project, onChanged, onDeleted }) {
+function ProjectEditor({ project, onChanged, onDeleted, onUnsavedChange }) {
   const artworks = useLoad(() => listArtworks(project.id), [project.id]);
   const notice = useNotice();
   const [name, setName] = useState(project.name || '');
   const [path, setPath] = useState(project.path || '');
   const [busy, setBusy] = useState(false);
   const [uploads, setUploads] = useState([]); // [{ name, step, done, error }]
+  // Unsaved text changes per artwork: { [artworkId]: { title, material, size, year } }
+  const [edits, setEdits] = useState({});
 
   const list = artworks.data || [];
+  const changedArtworks = list.filter((art) => edits[art.id] && isChanged(art, edits[art.id]));
+  const projectChanged = name !== (project.name || '') || path !== (project.path || '');
+  const changeCount = changedArtworks.length + (projectChanged ? 1 : 0);
+
+  useEffect(() => {
+    onUnsavedChange(changeCount);
+  }, [changeCount, onUnsavedChange]);
+
+  // Warn before closing the tab with unsaved changes
+  useEffect(() => {
+    if (!changeCount) return;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [changeCount]);
+
+  const setArtValues = (id, values) => setEdits((prev) => ({ ...prev, [id]: values }));
+  const clearEdits = (ids) =>
+    setEdits((prev) => {
+      const next = { ...prev };
+      ids.forEach((id) => delete next[id]);
+      return next;
+    });
+
+  const saveArtwork = (art) =>
+    run(async () => {
+      await updateRow('artworks', art.id, toFields(art, edits[art.id]));
+      clearEdits([art.id]);
+    }, '已保存');
+
+  const saveAll = () =>
+    run(async () => {
+      for (const art of changedArtworks) {
+        await updateRow('artworks', art.id, toFields(art, edits[art.id]));
+        clearEdits([art.id]);
+      }
+      if (projectChanged) {
+        await updateRow('projects', project.id, { name, path: slugify(path) });
+        setPath(slugify(path));
+        onChanged();
+      }
+    }, `已保存全部 ${changeCount} 处修改`);
 
   const run = async (fn, okText) => {
     setBusy(true);
@@ -177,6 +232,12 @@ function ProjectEditor({ project, onChanged, onDeleted }) {
   return (
     <div>
       {notice.view}
+      <div className={`save-bar${changeCount ? ' has-changes' : ''}`}>
+        <span>{changeCount ? `有 ${changeCount} 处修改还没保存` : '所有修改都已保存'}</span>
+        <button className="primary" disabled={busy || !changeCount} onClick={saveAll}>
+          全部保存
+        </button>
+      </div>
       <section className="admin-card">
         <h3>作品集信息</h3>
         <div className="row project-info">
@@ -216,6 +277,9 @@ function ProjectEditor({ project, onChanged, onDeleted }) {
             length={list.length}
             busy={busy}
             project={project}
+            values={edits[art.id] || valuesOf(art)}
+            onChange={(v) => setArtValues(art.id, v)}
+            onSave={() => saveArtwork(art)}
             onMove={reorder}
             run={run}
           />
@@ -232,23 +296,22 @@ const FIELDS = [
   ['year', '年份'],
 ];
 
-function ArtworkRow({ art, index, length, busy, project, onMove, run }) {
-  const [values, setValues] = useState(() =>
-    Object.fromEntries(FIELDS.map(([k]) => [k, art[k] ?? '']))
-  );
-  const dirty = FIELDS.some(([k]) => String(values[k]) !== String(art[k] ?? ''));
+const valuesOf = (art) => Object.fromEntries(FIELDS.map(([k]) => [k, art[k] ?? '']));
 
-  const save = () => {
-    // number columns (e.g. year) must get a number, not text
-    const fields = Object.fromEntries(
-      FIELDS.map(([k]) => {
-        const v = values[k];
-        if (typeof art[k] === 'number') return [k, v === '' ? null : Number(v)];
-        return [k, v];
-      })
-    );
-    return run(() => updateRow('artworks', art.id, fields), '已保存');
-  };
+const isChanged = (art, values) => FIELDS.some(([k]) => String(values[k]) !== String(art[k] ?? ''));
+
+// number columns (e.g. year) must get a number, not text
+const toFields = (art, values) =>
+  Object.fromEntries(
+    FIELDS.map(([k]) => {
+      const v = values[k];
+      if (typeof art[k] === 'number') return [k, v === '' ? null : Number(v)];
+      return [k, v];
+    })
+  );
+
+function ArtworkRow({ art, index, length, busy, project, values, onChange, onSave, onMove, run }) {
+  const dirty = isChanged(art, values);
 
   const replaceImage = async (e) => {
     const file = e.target.files[0];
@@ -266,7 +329,7 @@ function ArtworkRow({ art, index, length, busy, project, onMove, run }) {
   };
 
   return (
-    <div className="artwork-row">
+    <div className={`artwork-row${dirty ? ' is-dirty' : ''}`}>
       <UpDown index={index} length={length} disabled={busy} onMove={onMove} />
       <a href={art.image_url} target="_blank" rel="noreferrer" title="打开原图">
         <ArtImage key={art.image_url} src={art.image_url} variant="thumb" className="artwork-thumb" alt="" loading="lazy" />
@@ -275,12 +338,12 @@ function ArtworkRow({ art, index, length, busy, project, onMove, run }) {
         {FIELDS.map(([k, label]) => (
           <label key={k}>
             {label}
-            <input value={values[k]} onChange={(e) => setValues({ ...values, [k]: e.target.value })} />
+            <input value={values[k]} onChange={(e) => onChange({ ...values, [k]: e.target.value })} />
           </label>
         ))}
       </div>
       <div className="artwork-actions">
-        <button className="primary" disabled={busy || !dirty} onClick={save}>{dirty ? '保存' : '已保存'}</button>
+        <button className="primary" disabled={busy || !dirty} onClick={onSave}>{dirty ? '保存' : '已保存'}</button>
         <label className="button-like">
           换图
           <input type="file" accept="image/*" hidden disabled={busy} onChange={replaceImage} />

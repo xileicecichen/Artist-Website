@@ -141,3 +141,22 @@
 .project-info label:first-child { flex-basis: 100%; }
 .project-info label input { flex: 1; min-width: 0; }
 .admin button.project-name { white-space: normal; }
+
+/* "save all" bar: stays visible under the header while scrolling */
+.save-bar {
+  position: sticky;
+  top: 54px;
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: #fff;
+  color: #777;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+.save-bar.has-changes { background: #fff7e0; color: #7a5a00; }
+.artwork-row.is-dirty { background: #fffbeb; }
